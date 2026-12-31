@@ -162,7 +162,6 @@ class PollServiceTest {
     void healthFollowsPollProgressAndTheEndpointShowsEachAccount() throws Exception {
         PollService service = service(a -> "token");
         assertThat(service.healthy()).isFalse();
-
         service.start();
         try (HealthServer health = new HealthServer(config.monitoring().healthAddress(), service, store)) {
             waitFor(() -> service.lastFinished() != null);
@@ -179,6 +178,25 @@ class PollServiceTest {
             service.stop(Duration.ofSeconds(10));
         }
         assertThat(service.healthy()).isFalse();
+    }
+
+    @Test
+    void healthOnlyAnswersTheExactPathAndSupportsHead() throws Exception {
+        PollService service = service(a -> "token");
+        try (HealthServer health = new HealthServer(config.monitoring().healthAddress(), service, store)) {
+            assertThat(request(health, "GET", "/healthy").statusCode()).isEqualTo(404);
+            assertThat(request(health, "GET", "/health/extra").statusCode()).isEqualTo(404);
+
+            HttpResponse<String> head = request(health, "HEAD", "/health");
+            assertThat(head.statusCode()).isIn(200, 503);
+            assertThat(head.body()).isEmpty();
+            assertThat(head.headers().firstValue("Content-Type")).hasValueSatisfying(
+                    value -> assertThat(value).contains("application/json"));
+
+            HttpResponse<String> post = request(health, "POST", "/health");
+            assertThat(post.statusCode()).isEqualTo(405);
+            assertThat(post.headers().firstValue("Allow")).contains("GET, HEAD");
+        }
     }
 
     @Test
@@ -357,8 +375,14 @@ class PollServiceTest {
     }
 
     private static HttpResponse<String> get(HealthServer health) throws Exception {
+        return request(health, "GET", "/health");
+    }
+
+    private static HttpResponse<String> request(HealthServer health, String method, String path) throws Exception {
         return HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + health.port() + "/health")).build(),
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + health.port() + path))
+                        .method(method, HttpRequest.BodyPublishers.noBody())
+                        .build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 
