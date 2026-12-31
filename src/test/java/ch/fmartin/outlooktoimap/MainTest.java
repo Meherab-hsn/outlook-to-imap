@@ -85,6 +85,13 @@ class MainTest {
     }
 
     @Test
+    void configOptionAlsoWorksAfterTheSubcommand() {
+        assertThat(run("once", "--config", config.toString())).isEqualTo(Main.EXIT_ACCOUNT_FAILED);
+        assertThat(run("status", "--config", config.toString())).isZero();
+        assertThat(out.toString()).contains("hotmail: last success never");
+    }
+
+    @Test
     void helpListsTheCommands() {
         assertThat(run("--help")).isZero();
         assertThat(out.toString()).contains("authorize").contains("run").contains("once").contains("status");
