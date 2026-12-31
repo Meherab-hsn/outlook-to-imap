@@ -47,7 +47,7 @@ public final class Main {
     @Spec
     CommandSpec spec;
 
-    @Option(names = {"-c", "--config"}, defaultValue = "${env:OUTLOOK_TO_IMAP_CONFIG:-config.yaml}",
+    @Option(names = {"-c", "--config"}, scope = CommandLine.ScopeType.INHERIT, defaultValue = "${env:OUTLOOK_TO_IMAP_CONFIG:-config.yaml}",
             description = "Configuration file (default: $OUTLOOK_TO_IMAP_CONFIG, else ./config.yaml).")
     Path configFile;
 
