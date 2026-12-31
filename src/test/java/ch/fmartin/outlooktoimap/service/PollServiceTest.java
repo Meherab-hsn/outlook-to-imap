@@ -162,26 +162,6 @@ class PollServiceTest {
     void healthFollowsPollProgressAndTheEndpointShowsEachAccount() throws Exception {
         PollService service = service(a -> "token");
         assertThat(service.healthy()).isFalse();
-    }
-
-    @Test
-    void healthOnlyAnswersTheExactPathAndSupportsHead() throws Exception {
-        PollService service = service(a -> "token");
-        try (HealthServer health = new HealthServer(config.monitoring().healthAddress(), service, store)) {
-            assertThat(request(health, "GET", "/healthy").statusCode()).isEqualTo(404);
-            assertThat(request(health, "GET", "/health/extra").statusCode()).isEqualTo(404);
-
-            HttpResponse<String> head = request(health, "HEAD", "/health");
-            assertThat(head.statusCode()).isIn(200, 503);
-            assertThat(head.body()).isEmpty();
-            assertThat(head.headers().firstValue("Content-Type")).hasValueSatisfying(
-                    value -> assertThat(value).contains("application/json"));
-
-            HttpResponse<String> post = request(health, "POST", "/health");
-            assertThat(post.statusCode()).isEqualTo(405);
-            assertThat(post.headers().firstValue("Allow")).contains("GET, HEAD");
-        }
-
         service.start();
         try (HealthServer health = new HealthServer(config.monitoring().healthAddress(), service, store)) {
             waitFor(() -> service.lastFinished() != null);
@@ -193,25 +173,6 @@ class PollServiceTest {
             // Two intervals plus the margin without progress means the poll loop is stuck.
             clock.advance(config.pollInterval().multipliedBy(2).plus(PollService.HEALTH_MARGIN).plusSeconds(1));
             assertThat(service.healthy()).isFalse();
-    }
-
-    @Test
-    void healthOnlyAnswersTheExactPathAndSupportsHead() throws Exception {
-        PollService service = service(a -> "token");
-        try (HealthServer health = new HealthServer(config.monitoring().healthAddress(), service, store)) {
-            assertThat(request(health, "GET", "/healthy").statusCode()).isEqualTo(404);
-            assertThat(request(health, "GET", "/health/extra").statusCode()).isEqualTo(404);
-
-            HttpResponse<String> head = request(health, "HEAD", "/health");
-            assertThat(head.statusCode()).isIn(200, 503);
-            assertThat(head.body()).isEmpty();
-            assertThat(head.headers().firstValue("Content-Type")).hasValueSatisfying(
-                    value -> assertThat(value).contains("application/json"));
-
-            HttpResponse<String> post = request(health, "POST", "/health");
-            assertThat(post.statusCode()).isEqualTo(405);
-            assertThat(post.headers().firstValue("Allow")).contains("GET, HEAD");
-        }
             assertThat(get(health).statusCode()).isEqualTo(503);
         } finally {
             service.stop(Duration.ofSeconds(10));
