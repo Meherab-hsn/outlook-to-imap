@@ -60,7 +60,14 @@ public final class HealthServer implements AutoCloseable {
         server.setExecutor(executor);
         server.createContext("/health", exchange -> {
             try (exchange) {
-                if (!"GET".equals(exchange.getRequestMethod())) {
+                // createContext matches by prefix, so /healthy would land here too.
+                if (!"/health".equals(exchange.getRequestURI().getPath())) {
+                    exchange.sendResponseHeaders(404, -1);
+                    return;
+                }
+                String method = exchange.getRequestMethod();
+                if (!"GET".equals(method) && !"HEAD".equals(method)) {
+                    exchange.getResponseHeaders().set("Allow", "GET, HEAD");
                     exchange.sendResponseHeaders(405, -1);
                     return;
                 }
@@ -72,7 +79,13 @@ public final class HealthServer implements AutoCloseable {
                     LOG.warn("/health could not read the status", e);
                     health = new Health("down", service.lastFinished(), List.of(), e.toString());
                 }
-                send(exchange, "up".equals(health.status()) ? 200 : 503, JSON.writeValueAsBytes(health));
+                int status = "up".equals(health.status()) ? 200 : 503;
+                if ("HEAD".equals(method)) {
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(status, -1);
+                } else {
+                    send(exchange, status, JSON.writeValueAsBytes(health));
+                }
             }
         });
         server.start();
