@@ -63,7 +63,7 @@ public final class PollService {
         this.heartbeat = heartbeat;
         this.interval = interval;
         this.clock = clock;
-        this.holder = hostName() + "/" + UUID.randomUUID();
+        this.holder = holder(hostName(), UUID.randomUUID());
         this.lastActivity.set(clock.instant());
     }
 
@@ -221,6 +221,20 @@ public final class PollService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    // poll_lease.holder is VARCHAR(200); a long hostname must not push the UUID out.
+    static String holder(String hostName, UUID id) {
+        int maxHost = 200 - 1 - 36;
+        String host = hostName;
+        if (host.length() > maxHost) {
+            int cut = maxHost;
+            if (Character.isHighSurrogate(host.charAt(cut - 1))) {
+                cut--;
+            }
+            host = host.substring(0, cut);
+        }
+        return host + "/" + id;
     }
 
     private static String hostName() {
