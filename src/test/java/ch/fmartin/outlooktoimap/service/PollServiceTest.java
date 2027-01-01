@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -58,6 +59,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class PollServiceTest {
 
@@ -93,6 +96,28 @@ class PollServiceTest {
         graph.close();
         fastmail.close();
         healthchecks.stop();
+    }
+
+    @Test
+    void holderFitsTheLeaseColumnEvenWithALongHostname() {
+        UUID id = UUID.randomUUID();
+
+        String holder = PollService.holder("a".repeat(253), id);
+
+        assertThat(holder).hasSize(200).endsWith("/" + id);
+        assertThat(PollService.holder("my-host", id)).isEqualTo("my-host/" + id);
+        // A cut never leaves half a surrogate pair behind.
+        assertThat(PollService.holder("a".repeat(162) + "\uD83D\uDE00", id)).isEqualTo("a".repeat(162) + "/" + id);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Engine.class)
+    void aHolderWithALongHostnameGetsTheLease(Engine engine) {
+        String holder = PollService.holder("a".repeat(253), UUID.randomUUID());
+
+        try (Store fresh = Store.open(Databases.fresh(engine, directory))) {
+            assertThat(fresh.acquireLease(holder, clock.instant(), clock.instant().plusSeconds(900))).isTrue();
+        }
     }
 
     @Test
